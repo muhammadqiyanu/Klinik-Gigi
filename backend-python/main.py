@@ -2,8 +2,13 @@ import asyncio
 import json
 import os
 import re
+import sys
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
+
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+if CURRENT_DIR not in sys.path:
+    sys.path.insert(0, CURRENT_DIR)
 
 import jwt
 from dotenv import load_dotenv
@@ -703,24 +708,7 @@ async def admin_update_doctor_status(
     db.refresh(doc)
     await broadcast_event("DOCTOR_UPDATED", {"id": doc.id, "is_active": doc.is_active})
     return doc
-from pathlib import Path
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
 
-FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend-react" / "dist"
-if FRONTEND_DIST.exists():
-    assets_dir = FRONTEND_DIST / "assets"
-    if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
-
-    @app.get("/{full_path:path}")
-    def serve_frontend(full_path: str):
-        if full_path.startswith("api"):
-            raise HTTPException(status_code=404, detail="Endpoint API tidak ditemukan")
-        candidate = FRONTEND_DIST / full_path
-        if full_path and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
 
 if __name__ == "__main__":
     import uvicorn
