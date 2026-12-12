@@ -28,8 +28,7 @@ load_dotenv()
 
 JWT_SECRET = os.getenv("JWT_SECRET", "klinik_gigi_qiyanu_super_secret_jwt_key_2026")
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
-Base.metadata.create_all(bind=engine)
+STARTUP_DB_ERROR: Optional[str] = None
 
 
 def ensure_payment_method_column():
@@ -52,10 +51,13 @@ def ensure_payment_method_column():
             )
 
 
-ensure_payment_method_column()
-
-with SessionLocal() as db:
-    seed_initial_data(db)
+try:
+    Base.metadata.create_all(bind=engine)
+    ensure_payment_method_column()
+    with SessionLocal() as db:
+        seed_initial_data(db)
+except Exception as exc:
+    STARTUP_DB_ERROR = f"{type(exc).__name__}: {exc}"
 
 app = FastAPI(title="Klinik Gigi Qiyanu Python FastAPI + MySQL")
 
@@ -237,7 +239,11 @@ def serialize_appointment(a: Appointment, visit_count: int = 1):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "Klinik Gigi Qiyanu Python FastAPI + MySQL"}
+    return {
+        "status": "error" if STARTUP_DB_ERROR else "ok",
+        "service": "Klinik Gigi Qiyanu Python FastAPI + MySQL",
+        "startup_error": STARTUP_DB_ERROR,
+    }
 
 
 @app.post("/api/auth/login")
