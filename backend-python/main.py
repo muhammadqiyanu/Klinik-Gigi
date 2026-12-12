@@ -20,15 +20,24 @@ from pydantic import BaseModel
 from sqlalchemy import inspect, or_, text
 from sqlalchemy.orm import Session, joinedload
 
-from database import Base, SessionLocal, engine, get_db
-from models import Appointment, AppointmentService, Doctor, Service, User
-from seed import seed_initial_data
-
 load_dotenv()
 
 JWT_SECRET = os.getenv("JWT_SECRET", "klinik_gigi_qiyanu_super_secret_jwt_key_2026")
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 STARTUP_DB_ERROR: Optional[str] = None
+
+try:
+    from database import Base, SessionLocal, engine, get_db
+    from models import Appointment, AppointmentService, Doctor, Service, User
+    from seed import seed_initial_data
+except Exception as exc:
+    STARTUP_DB_ERROR = f"IMPORT {type(exc).__name__}: {exc}"
+    Base = None
+    SessionLocal = None
+    engine = None
+
+    def get_db():
+        raise HTTPException(status_code=500, detail=STARTUP_DB_ERROR)
 
 
 def ensure_payment_method_column():
@@ -51,13 +60,14 @@ def ensure_payment_method_column():
             )
 
 
-try:
-    Base.metadata.create_all(bind=engine)
-    ensure_payment_method_column()
-    with SessionLocal() as db:
-        seed_initial_data(db)
-except Exception as exc:
-    STARTUP_DB_ERROR = f"{type(exc).__name__}: {exc}"
+if STARTUP_DB_ERROR is None:
+    try:
+        Base.metadata.create_all(bind=engine)
+        ensure_payment_method_column()
+        with SessionLocal() as db:
+            seed_initial_data(db)
+    except Exception as exc:
+        STARTUP_DB_ERROR = f"STARTUP {type(exc).__name__}: {exc}"
 
 app = FastAPI(title="Klinik Gigi Qiyanu Python FastAPI + MySQL")
 

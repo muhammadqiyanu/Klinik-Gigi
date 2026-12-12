@@ -7,16 +7,38 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 load_dotenv()
 
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
-# TiDB Cloud mewajibkan SSL, sedangkan MySQL lokal Laragon tidak memakainya.
-ssl_args = {} if DB_HOST in ("127.0.0.1", "localhost") else {"ssl": {}}
+IS_LOCAL_DB = DB_HOST in ("127.0.0.1", "localhost")
 DB_PORT = int(os.getenv("DB_PORT", "3306"))
 DB_USER = os.getenv("DB_USER", "root")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_NAME = os.getenv("DB_NAME", "klinik_gigi_qiyanu_db")
 
 
+def build_ssl_args():
+    """Menyusun konfigurasi SSL untuk TiDB Cloud (Linux Vercel memakai CA sistem/certifi)."""
+    if IS_LOCAL_DB:
+        return {}
+    try:
+        import certifi
+
+        return {"ssl": {"ca": certifi.where()}}
+    except Exception:
+        for ca_path in (
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+        ):
+            if os.path.exists(ca_path):
+                return {"ssl": {"ca": ca_path}}
+        return {"ssl": {}}
+
+
+ssl_args = build_ssl_args()
+
+
 def ensure_database_exists():
-    """Membuat database secara otomatis jika belum tersedia."""
+    """Membuat database otomatis hanya untuk MySQL lokal (TiDB Cloud memakai DB bawaan)."""
+    if not IS_LOCAL_DB:
+        return
     conn = pymysql.connect(
         host=DB_HOST,
         port=DB_PORT,
